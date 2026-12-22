@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS `ai_faq_embedding`
     `create_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_faq_chunk` (`faq_id`, `chunk_no`),
+    UNIQUE KEY `uk_faq_chunk_model` (`faq_id`, `chunk_no`, `embedding_model`),
     KEY `idx_embedding_model` (`embedding_model`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='AI 助手 FAQ 向量表';

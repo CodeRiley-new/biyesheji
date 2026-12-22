@@ -1,8 +1,8 @@
 # 老年社区上门体检预约管理系统
 
 > 基于 **Spring Boot 3 + Vue 3** 的社区老年人上门体检预约管理平台。
-> 业务功能已完整实现：**11 张数据表 / 166 个字段 / 13 个业务模块 / 60+ 接口 / 9 个前端页面**，
-> 接口经 132 项自动化断言实测通过。
+> 业务功能已完整实现：**11 张基础业务表 + 5 张 AI 助手表（共 16 张表）/ 166 个基础字段 / 13 个基础业务模块 + AI 助手模块 / 60+ 接口 / 11 个前端业务页面**，
+> 接口与 AI 助手经自动化断言 / 单元测试实测通过。
 
 ---
 
@@ -31,7 +31,7 @@
 
 ---
 
-## 二、数据库设计（11 张表 / 166 字段）
+## 二、数据库设计（11 张基础业务表 / 166 字段）
 
 | # | 表名 | 字段数 | 说明 |
 | --- | --- | --- | --- |
@@ -47,7 +47,9 @@
 | 10 | `health_metric` | 16 | **健康指标跟踪（趋势分析）** |
 | 11 | `service_review` | 19 | **服务评价（评分闭环）** |
 
-**合计 11 张表、166 个字段**（要求为 ≥7 张表、≥50 字段）。
+**以上为原有 11 张基础业务表，合计 166 个字段**（要求为 ≥7 张表、≥50 字段）。
+
+> AI 助手另新增 5 张表：`ai_conversation`、`ai_message`、`ai_tool_call`、`ai_faq`、`ai_faq_embedding`，因此当前完整项目共 **16 张表**。
 
 ### 关键关系设计
 
@@ -560,10 +562,10 @@ curl http://localhost:8080/api/auth/me -H "Authorization: Bearer <token>"
 
 | 项目 | 命令 / 方式 | 结果 |
 | --- | --- | --- |
-| 后端单元测试 | `mvn test` | **15 个测试全部通过**（0 失败 0 错误） |
+| 后端单元测试 | `mvn test` | **64 个测试全部通过**（0 失败 0 错误） |
 | Spring 上下文启动 | `ApplicationContextTest` | 通过，Boot 3.3.13 + Spring 6.1.21 正常装配 |
 | 后端打包 | `mvn package` | 生成 `backend/target/elder-health-exam-1.0.0.jar` |
-| 前端生产构建 | `npm run build` | 通过，11 个页面各自分包，输出到 `frontend/dist` |
+| 前端生产构建 | `npm run build` | 通过，11 个前端业务页面（含 FAQ 知识库）各自分包，输出到 `frontend/dist` |
 | 前端开发服务器 | `npm run dev` | `http://localhost:5173` 可访问，SPA 路由正常 |
 | Vite 接口代理 | 经 5173 调用各模块接口 | 全部 `code=200`（代理到 8080 正常） |
 
@@ -572,8 +574,8 @@ curl http://localhost:8080/api/auth/me -H "Authorization: Bearer <token>"
 | 项目 | 结果 |
 | --- | --- |
 | `init.sql` 导入 | 成功，无报错 |
-| 建表 | **11 张表全部创建**（见第二节） |
-| 字段总数 | **166 个字段** |
+| 建表 | `init.sql` **11 张基础表全部创建**；`ai-assistant.sql`、`ai-faq.sql` 另建 5 张 AI 助手表，共 **16 张表** |
+| 字段总数 | **166 个基础字段**（AI 助手表另计） |
 | 初始化数据 | 4 用户 / 2 老人 / 3 套餐 / 13 体检项目 / 21 套餐项目关联 / 2 预约 / 1 报告 / 3 排班 / 3 状态日志 / 14 健康指标 / 1 服务评价 |
 | 中文编码 | 正常，无乱码 |
 
@@ -764,6 +766,12 @@ mysql -uroot -p < backend/src/main/resources/db/ai-faq.sql
 
 `ai-faq.sql` 使用 `CREATE TABLE IF NOT EXISTS`，FAQ 种子数据使用 `INSERT ... SELECT ... WHERE NOT EXISTS`，可重复执行。
 
+> **新库**：直接依次执行以上 4 个脚本即可，`ai_faq_embedding` 的唯一键为 `uk_faq_chunk_model (faq_id, chunk_no, embedding_model)`，支持多 Embedding 模型向量共存。  
+> **已有旧库**：如果 `ai_faq_embedding` 的唯一键仍是旧的 `uk_faq_chunk (faq_id, chunk_no)`，因为 `CREATE TABLE IF NOT EXISTS` 不会修改旧表结构，需要再执行一次升级脚本：
+> ```bash
+> mysql -uroot -p < backend/src/main/resources/db/ai-faq-upgrade-unique-key.sql
+> ```
+
 | 表名 | 说明 |
 | --- | --- |
 | `ai_conversation` / `ai_message` / `ai_tool_call` | 第一版已有：会话、消息、工具调用审计 |
@@ -857,7 +865,7 @@ data: {"message":"友好错误信息","code":403}
 
 ### 7. FAQ 重建索引步骤
 
-1. 执行 `ai-faq.sql` 初始化 FAQ 与向量表；
+1. 新库执行 `ai-faq.sql` 初始化 FAQ 与向量表；旧库先执行一次 `ai-faq-upgrade-unique-key.sql` 升级向量表唯一键；
 2. 配置 `ASSISTANT_EMBEDDING_BASE_URL`、`ASSISTANT_EMBEDDING_API_KEY`、`ASSISTANT_EMBEDDING_MODEL` 并重启后端；
 3. 使用 `admin / 123456` 登录（SYS_ADMIN），进入左侧「FAQ 知识库」页面；
 4. 点击「重建索引」，页面提示成功条数与模型名；成功后可询问助手「预约怎么取消」等 FAQ 问题，助手通过 `searchFaq` 命中并回答；
@@ -878,14 +886,14 @@ data: {"message":"友好错误信息","code":403}
 
 ### 9. 单元测试
 
-所有测试使用 Mock / fake `LlmClient` / fake `EmbeddingClient`，**不访问真实 LLM 或 Embedding 网络接口**。本次共 60 个后端测试通过，新增 / 更新覆盖：
+所有测试使用 Mock / fake `LlmClient` / fake `EmbeddingClient`，**不访问真实 LLM 或 Embedding 网络接口**。本次共 64 个后端测试通过，新增 / 更新覆盖：
 
 - `ToolRegistryTest`、`AgentRuntimeTest`：角色工具过滤、越权调用拒绝、工具循环与 SSE 事件、兜底文案、工具异常回填；
 - `HistoryTrimTest`：100+ 条含 tool_calls / tool 的历史按完整轮次裁剪、无孤立 tool、保留最近轮次；
 - `ConfirmationServiceTest`：按用户隔离令牌、同一令牌第二次失效、角色与 action 不匹配拒绝、管理员确认派单调用 `dispatch`；
 - `PrepareCancelAppointmentToolTest`、`PrepareModifyAppointmentToolTest`、`PrepareDispatchAppointmentToolTest`：取消 / 修改 / 派单准备工具的状态、归属、时间、套餐、排班、禁用医生等校验；
 - `GetHealthTrendToolTest`：本人可查、他人被 Service 拒绝、空结果、数据点截断；
-- `MysqlFaqVectorStoreTest`、`FaqSearchServiceTest`、`FaqAdminServiceTest`：余弦排序、minScore、停用 / 模型不匹配 / 维度不匹配 / 损坏 / 零向量过滤、未配置降级、批量重建成功与失败保留旧索引。
+- `MysqlFaqVectorStoreTest`、`FaqSearchServiceTest`、`FaqAdminServiceTest`：余弦排序、minScore、停用 / 模型不匹配 / 维度不匹配 / 损坏 / 零向量过滤、未配置降级、批量重建成功与失败保留旧索引；校验 `ai-faq.sql` 唯一键包含 `embedding_model` 以及升级脚本内容。
 
 ### 10. 已知限制
 

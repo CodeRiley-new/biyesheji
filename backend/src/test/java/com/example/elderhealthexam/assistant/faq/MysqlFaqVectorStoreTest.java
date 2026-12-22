@@ -10,7 +10,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.core.io.ClassPathResource;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -115,6 +118,27 @@ class MysqlFaqVectorStoreTest {
         assertTrue(table.stream().noneMatch(e -> "modelA".equals(e.getEmbeddingModel())
                         && "[1.0,0.0]".equals(e.getEmbedding())),
                 "modelA 的旧向量应被删除");
+    }
+
+    @Test
+    @DisplayName("FAQ 向量表唯一键包含 embedding_model，支持多模型向量共存")
+    void faqVectorUniqueKeyShouldIncludeEmbeddingModel() throws Exception {
+        String sql = readClasspathText("db/ai-faq.sql");
+        assertTrue(sql.contains("UNIQUE KEY `uk_faq_chunk_model` (`faq_id`, `chunk_no`, `embedding_model`)"),
+                "ai_faq_embedding 唯一键必须包含 embedding_model，否则切换模型重建索引会撞唯一键");
+        assertTrue(!sql.contains("UNIQUE KEY `uk_faq_chunk` (`faq_id`, `chunk_no`)"),
+                "不应继续使用不包含 embedding_model 的旧唯一键");
+
+        String upgradeSql = readClasspathText("db/ai-faq-upgrade-unique-key.sql");
+        assertTrue(upgradeSql.contains("DROP INDEX `uk_faq_chunk`"));
+        assertTrue(upgradeSql.contains("ADD UNIQUE KEY `uk_faq_chunk_model` (`faq_id`, `chunk_no`, `embedding_model`)"));
+    }
+
+    private String readClasspathText(String location) throws Exception {
+        ClassPathResource resource = new ClassPathResource(location);
+        try (InputStream in = resource.getInputStream()) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     private AiFaqEmbedding embedding(Long faqId, String json, String model, int dimension) {

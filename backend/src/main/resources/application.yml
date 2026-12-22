@@ -1,0 +1,161 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+
+spring:
+  application:
+    name: elder-health-exam
+
+  # ==================== 数据源：MySQL 5.7 ====================
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:elder_health_exam}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&zeroDateTimeBehavior=convertToNull
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:wasd123456}
+    hikari:
+      pool-name: ElderHealthExamHikariPool
+      minimum-idle: 5
+      maximum-pool-size: 20
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      connection-timeout: 30000
+      connection-test-query: SELECT 1
+      # 启动时不阻塞：数据库暂时不可用时应用仍能起来（便于先跑通框架）
+      initialization-fail-timeout: -1
+
+  # ==================== 缓存：Redis ====================
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DB:0}
+      password: ${REDIS_PASSWORD:}
+      timeout: 5s
+      connect-timeout: 5s
+      # 使用连接池（依赖 commons-pool2）
+      lettuce:
+        pool:
+          enabled: true
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+          max-wait: 3s
+        shutdown-timeout: 200ms
+
+  # 静态资源 / 上传文件大小限制
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 40MB
+
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+
+# ==================== 文件上传 ====================
+file:
+  # 体检报告附件存放目录（相对项目启动目录），通过 /uploads/** 对外访问
+  upload-dir: ${FILE_UPLOAD_DIR:./uploads}
+
+# ==================== MyBatis-Plus ====================
+mybatis-plus:
+  # Mapper XML 位置
+  mapper-locations: classpath*:/mapper/**/*.xml
+  # 实体类别名包（XML 中可直接用类名）
+  type-aliases-package: com.example.elderhealthexam.entity
+  # 全局配置
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto                 # 主键策略：数据库自增
+      logic-delete-field: deleted   # 逻辑删除字段
+      logic-delete-value: 1         # 已删除
+      logic-not-delete-value: 0     # 未删除
+      table-underline: true         # 驼峰转下划线
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: false
+    # 开发期打印 SQL，生产环境请改为 org.apache.ibatis.logging.nologging.NoLoggingImpl
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# ==================== JWT 配置 ====================
+jwt:
+  # 签名密钥，HS256 要求至少 32 字节（256 bit）。生产环境请务必通过环境变量覆盖！
+  secret: ${JWT_SECRET:elder-health-exam-jwt-secret-key-please-change-in-production-2025}
+  # 过期时间（毫秒）：默认 24 小时
+  expire: ${JWT_EXPIRE:86400000}
+  # 前端携带 token 的请求头名称与前缀
+  header: Authorization
+  prefix: "Bearer "
+  # 签发者
+  issuer: elder-health-exam
+
+# ==================== AI 预约助手 ====================
+assistant:
+  # 是否启用助手（ELDER、COMMUNITY_ADMIN、SYS_ADMIN 可用）
+  enabled: ${ASSISTANT_ENABLED:true}
+  llm:
+    # OpenAI Chat Completions 兼容地址，示例：
+    #   DeepSeek:  https://api.deepseek.com/v1
+    #   通义千问：  https://dashscope.aliyuncs.com/compatible-mode/v1
+    base-url: ${LLM_BASE_URL:}
+    # API Key 只从环境变量读取，不在此处写默认值
+    api-key: ${LLM_API_KEY:}
+    # 模型名称，示例：deepseek-chat / qwen-plus
+    model: ${LLM_MODEL:}
+    # 单次请求超时时间
+    timeout: ${ASSISTANT_LLM_TIMEOUT:60s}
+  embedding:
+    # 向量服务（OpenAI 兼容 /embeddings 接口），DeepSeek 官方不提供 Embeddings，需单独配置
+    # 示例：SiliconFlow BGE-M3、OpenAI text-embedding 等
+    base-url: ${ASSISTANT_EMBEDDING_BASE_URL:}
+    api-key: ${ASSISTANT_EMBEDDING_API_KEY:}
+    model: ${ASSISTANT_EMBEDDING_MODEL:}
+    timeout: ${ASSISTANT_EMBEDDING_TIMEOUT:30s}
+  faq:
+    top-k: ${ASSISTANT_FAQ_TOP_K:3}
+    min-score: ${ASSISTANT_FAQ_MIN_SCORE:0.35}
+    batch-size: ${ASSISTANT_FAQ_BATCH_SIZE:16}
+  # Agent 单轮最多循环步数
+  max-steps: ${ASSISTANT_MAX_STEPS:6}
+  # 单条用户消息最大字符数
+  max-input-chars: ${ASSISTANT_MAX_INPUT_CHARS:500}
+  # 每个用户每分钟最多请求次数
+  rate-limit-per-minute: ${ASSISTANT_RATE_LIMIT_PER_MINUTE:10}
+  # 待确认预约令牌有效期
+  confirmation-ttl: ${ASSISTANT_CONFIRMATION_TTL:5m}
+
+# ==================== 接口文档 Knife4j / OpenAPI3 ====================
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+    enabled: true
+  group-configs:
+    - group: default
+      paths-to-match: /**
+      packages-to-scan: com.example.elderhealthexam.controller
+
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn
+    swagger-model-name: 数据模型
+
+# ==================== 日志 ====================
+logging:
+  level:
+    root: info
+    com.example.elderhealthexam: debug
+    org.springframework.security: info
+  pattern:
+    console: "%clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(%5p) %clr(${PID:- }){magenta} %clr(---){faint} %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n%wEx"

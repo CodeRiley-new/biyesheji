@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
+import AiAssistant from '@/components/AiAssistant.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -10,11 +11,25 @@ const userStore = useUserStore()
 
 const activeMenu = computed(() => route.path)
 
-/** 侧边栏菜单（后续按角色动态生成） */
-const menus = [
-  { path: '/dashboard', title: '首页概览', icon: 'HomeFilled' },
-  { path: '/appointment', title: '预约管理', icon: 'Calendar' }
-]
+/**
+ * 侧边栏菜单直接从路由表推导：
+ * 只取 meta.menu 为 true 的子路由，并按当前角色过滤 meta.roles。
+ * 新增页面只需改路由表，不用再维护一份菜单数组。
+ */
+const menus = computed(() => {
+  const layout = router.options.routes.find((r) => r.path === '/')
+  const children = layout?.children || []
+  const role = userStore.role
+
+  return children
+    .filter((c) => c.meta?.menu)
+    .filter((c) => !c.meta.roles || c.meta.roles.includes(role))
+    .map((c) => ({
+      path: '/' + c.path,
+      title: c.meta.title,
+      icon: c.meta.icon
+    }))
+})
 
 async function handleLogout() {
   try {
@@ -64,6 +79,9 @@ async function handleLogout() {
         <router-view />
       </el-main>
     </el-container>
+
+    <!-- AI 助手悬浮入口：组件内部按角色显示预约助手（ELDER）或派单助手（管理员） -->
+    <AiAssistant />
   </el-container>
 </template>
 
